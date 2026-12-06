@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AEGIS-CORE // MULTI-AIRCRAFT TACTICAL HUD</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #030709; color: #cbd5e1; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; padding: 18px; }
+    .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid #0f3d3e; padding-bottom: 12px; margin-bottom: 14px; gap: 12px; }
+    .tag { font-size: 10px; color: #10b981; letter-spacing: 2px; }
+    h1 { font-size: 19px; color: #f8fafc; letter-spacing: 1.5px; margin-top: 2px; }
+    .badge { display: inline-block; background: rgba(16,185,129,0.15); border: 1px solid #10b981; color: #34d399; font-size: 10px; padding: 2px 8px; border-radius: 4px; margin-left: 8px; }
+    .kpis { display: flex; gap: 10px; flex-wrap: wrap; }
+    .kpi { background: #071014; border: 1px solid #163038; padding: 7px 12px; border-radius: 4px; text-align: right; min-width: 105px; }
+    .kpi-lbl { font-size: 9px; color: #64748b; letter-spacing: 1px; }
+    .kpi-val { font-size: 16px; font-weight: bold; margin-top: 2px; }
+    .emerald { color: #34d399; } .cyan { color: #22d3ee; } .amber { color: #fbbf24; } .rose { color: #fb7185; }
+    select { background: #030709; color: #34d399; border: 1px solid #10b981; font-family: inherit; font-size: 13px; font-weight: bold; padding: 2px 6px; border-radius: 3px; margin-top: 2px; cursor: pointer; }
+    .attitude-strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; background: #060e12; border: 1px solid #132830; border-radius: 5px; padding: 8px 12px; margin-bottom: 14px; font-size: 11px; }
+    .att-cell span { display: block; font-size: 9px; color: #64748b; }
+    .att-cell strong { color: #e2e8f0; font-size: 13px; }
+    .grid-main { display: grid; grid-template-columns: 1.2fr 1.8fr 1.2fr; gap: 14px; }
+    @media (max-width: 1100px) { .grid-main { grid-template-columns: 1fr; } .attitude-strip { grid-template-columns: repeat(3, 1fr); } }
+    .panel { background: #060e12; border: 1px solid #152c33; border-radius: 6px; padding: 12px; display: flex; flex-direction: column; }
+    .p-title { font-size: 10px; color: #38bdf8; letter-spacing: 1.2px; margin-bottom: 8px; display: flex; justify-content: space-between; }
+    canvas { width: 100%; background: #020507; border: 1px solid #132830; border-radius: 4px; display: block; }
+    .btn { width: 100%; padding: 8px 10px; margin-bottom: 7px; border-radius: 4px; font-family: inherit; font-size: 10.5px; font-weight: bold; text-align: left; cursor: pointer; transition: 0.15s; border: 1px solid; }
+    .btn-spoof { background: rgba(244,63,94,0.12); border-color: rgba(244,63,94,0.5); color: #fda4af; }
+    .btn-spoof:hover { background: rgba(244,63,94,0.28); }
+    .btn-egt { background: rgba(245,158,11,0.12); border-color: rgba(245,158,11,0.5); color: #fcd34d; }
+    .btn-egt:hover { background: rgba(245,158,11,0.28); }
+    .btn-crc { background: rgba(168,85,247,0.12); border-color: rgba(168,85,247,0.5); color: #d8b4fe; }
+    .btn-crc:hover { background: rgba(168,85,247,0.28); }
+    .btn-audit { background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.6); color: #6ee7b7; margin-bottom: 0; }
+    .btn-audit:hover { background: rgba(16,185,129,0.3); }
+    .console { margin-top: 8px; background: #020507; border: 1px solid #132830; border-radius: 4px; padding: 9px; font-size: 10.5px; line-height: 1.4; color: #94a3b8; min-height: 95px; white-space: pre-wrap; }
+    .feed { max-height: 395px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; scrollbar-width: thin; scrollbar-color: #1e3a44 #020507; padding-right: 4px; }
+    .feed::-webkit-scrollbar { width: 5px; }
+    .feed::-webkit-scrollbar-track { background: #020507; }
+    .feed::-webkit-scrollbar-thumb { background: #1e3a44; border-radius: 3px; }
+    .alert { background: #020507; border-left: 3px solid #f43f5e; border-top: 1px solid #162b33; border-right: 1px solid #162b33; border-bottom: 1px solid #162b33; padding: 7px 9px; font-size: 10.5px; }
+    .alert.WARNING { border-left-color: #f59e0b; }
+    .alert-top { display: flex; justify-content: space-between; font-weight: bold; }
+    .alert-desc { color: #cbd5e1; margin-top: 3px; font-size: 10px; }
+    .bus-ticker { margin-top: 12px; background: #020507; border: 1px solid #132830; border-radius: 4px; padding: 7px 12px; font-size: 10.5px; color: #34d399; white-space: nowrap; overflow: hidden; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="tag">DISTROLESS // READ-ONLY ROOTFS // NO /BIN/BASH // 3-JET SQUADRON RADAR</div>
+      <h1>AEGIS-CORE AVIONICS BUS <span class="badge">UID 65532 LOCKED</span></h1>
+    </div>
+    <div class="kpis">
+      <div class="kpi" style="text-align:left;">
+        <div class="kpi-lbl">TARGET LOCK</div>
+        <select id="ac-select" onchange="switchTarget(this.value)">
+          <option value="VIPER-01">VIPER-01</option>
+          <option value="REAPER-02">REAPER-02</option>
+          <option value="GHOST-03">GHOST-03</option>
+        </select>
+      </div>
+      <div class="kpi"><div class="kpi-lbl">MACH / ALT</div><div id="kpi-flight" class="kpi-val cyan">-- / --</div></div>
+      <div class="kpi"><div class="kpi-lbl">SQUADRON HZ</div><div id="kpi-rate" class="kpi-val emerald">12.0 Hz</div></div>
+      <div class="kpi"><div class="kpi-lbl">TOTAL FRAMES</div><div id="kpi-frames" class="kpi-val emerald">0</div></div>
+      <div class="kpi"><div class="kpi-lbl">EW THREATS</div><div id="kpi-alerts" class="kpi-val rose">0</div></div>
+    </div>
+  </div>
+
+  <div class="attitude-strip">
+    <div class="att-cell"><span>TARGET LATITUDE</span><strong id="att-lat" class="cyan">1.44910° N</strong></div>
+    <div class="att-cell"><span>TARGET LONGITUDE</span><strong id="att-lon" class="cyan">103.81850° E</strong></div>
+    <div class="att-cell"><span>HEADING (HDG)</span><strong id="att-hdg" class="emerald">045.0°</strong></div>
+    <div class="att-cell"><span>PITCH / BANK</span><strong id="att-att">+2.4° / +12.0°</strong></div>
+    <div class="att-cell"><span>G-LOAD FACTOR</span><strong id="att-g" class="amber">1.15 G</strong></div>
+    <div class="att-cell"><span>BUS INTEGRITY</span><strong id="att-crc" class="emerald">CRC32 OK</strong></div>
+  </div>
+
+  <div class="grid-main">
+    <div class="panel">
+      <div class="p-title"><span>MULTI-AIRCRAFT SECTOR RADAR</span><span class="emerald">SIN-AIRSPACE</span></div>
+      <canvas id="radarCanvas" width="340" height="220"></canvas>
+
+      <div class="p-title" style="margin-top:12px;"><span>EW INJECTION & HARDENING AUDIT</span></div>
+      <button class="btn btn-spoof" onclick="injectAttack('spoof')">🛰️ INJECT GPS SPOOFING JUMP (+450 KM)</button>
+      <button class="btn btn-egt" onclick="injectAttack('egt')">🔥 INJECT TURBINE EGT SPIKE (1,140°C)</button>
+      <button class="btn btn-crc" onclick="injectAttack('crc')">📡 FIRE JAMMED BUS FRAME (BAD CRC32)</button>
+      <button class="btn btn-audit" onclick="runIntrusionAudit()">🛡️ TEST CONTAINER BREAKOUT (/bin/bash & DISK)</button>
+      <div id="audit-console" class="console">[AEGIS-SEC] Ready. Tracking VIPER-01, REAPER-02, GHOST-03...</div>
+    </div>
+
+    <div class="panel">
+      <div class="p-title"><span>TARGET MACH VELOCITY (60FPS INTERPOLATED)</span><span class="cyan" id="lbl-mach">MACH --</span></div>
+      <canvas id="machCanvas" width="540" height="185"></canvas>
+
+      <div class="p-title" style="margin-top:12px;"><span>TARGET TURBINE EGT (°C)</span><span class="amber" id="lbl-egt">-- °C</span></div>
+      <canvas id="egtCanvas" width="540" height="185"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="p-title"><span>EW & QUARANTINE BLACK-BOX LOG</span><span class="rose">LIVE</span></div>
+      <div id="alert-feed" class="feed"><div style="color:#64748b;font-size:11px;">Scanning squadron frames...</div></div>
+    </div>
+  </div>
+
+  <div id="bus-ticker" class="bus-ticker">[MIL-STD-1553 -> KAFKA KRAFT] Waiting for squadron stream...</div>
+  <script>
+    const crcTable = (() => {
+      let c, table = [];
+      for (let n = 0; n < 256; n++) {
+        c = n;
+        for (let k = 0; k < 8; k++) c = ((c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1));
+        table[n] = c;
+      }
+      return table;
+    })();
+    function crc32(str) {
+      let crc = 0 ^ (-1);
+      for (let i = 0; i < str.length; i++) crc = (crc >>> 8) ^ crcTable[(crc ^ str.charCodeAt(i)) & 0xFF];
+      return (crc ^ (-1)) >>> 0;
+    }
+
+    let selectedAc = "VIPER-01";
+    let targetState = { lat: 1.4491, lon: 103.8185, mach: 1.48, alt: 42000, egt: 745, frames: [] };
+    let renderState = { lat: 1.4491, lon: 103.8185, mach: 1.48, alt: 42000, egt: 745, sweepAngle: 0, trails: { "VIPER-01": [], "REAPER-02": [], "GHOST-03": [] } };
+    let lastCount = 0, lastRateCheck = performance.now();
+
+    function switchTarget(ac) { selectedAc = ac; }
+
+    function renderLoop(now) {
+      const lerp = 0.14;
+      renderState.lat += (targetState.lat - renderState.lat) * lerp;
+      renderState.lon += (targetState.lon - renderState.lon) * lerp;
+      renderState.mach += (targetState.mach - renderState.mach) * lerp;
+      renderState.alt += (targetState.alt - renderState.alt) * lerp;
+      renderState.egt += (targetState.egt - renderState.egt) * lerp;
+      renderState.sweepAngle = (renderState.sweepAngle + 0.045) % (Math.PI * 2);
+
+      document.getElementById('att-lat').textContent = `${renderState.lat.toFixed(5)}° N`;
+      document.getElementById('att-lon').textContent = `${renderState.lon.toFixed(5)}° E`;
+      const hdg = ((Math.atan2(targetState.lon - renderState.lon, targetState.lat - renderState.lat) * 180 / Math.PI) + 360) % 360;
+      document.getElementById('att-hdg').textContent = `${hdg.toFixed(1).padStart(5, '0')}°`;
+      const pitch = ((renderState.alt - 42000) / 140).toFixed(1);
+      const bank = (Math.sin(now * 0.0015) * 14).toFixed(1);
+      document.getElementById('att-att').textContent = `${pitch >= 0 ? '+' : ''}${pitch}° / ${bank >= 0 ? '+' : ''}${bank}°`;
+      document.getElementById('att-g').textContent = `${(1 + Math.abs(bank) * 0.035).toFixed(2)} G`;
+
+      document.getElementById('kpi-flight').textContent = `M${renderState.mach.toFixed(2)} / ${Math.round(renderState.alt)}ft`;
+      document.getElementById('lbl-mach').textContent = `${selectedAc} // MACH ${renderState.mach.toFixed(3)}`;
+      document.getElementById('lbl-egt').textContent = `${selectedAc} // ${renderState.egt.toFixed(1)} °C`;
+
+      drawRadar();
+      const selFrames = targetState.frames.filter(f => f.aircraft_id === selectedAc);
+      drawTrace('machCanvas', selFrames.map(f => f.mach), renderState.mach, '#22d3ee', 'rgba(34,211,238,0.14)', 0.5);
+      drawTrace('egtCanvas', selFrames.map(f => f.egt_celsius), renderState.egt, '#fbbf24', 'rgba(251,191,36,0.14)', 120);
+      requestAnimationFrame(renderLoop);
+    }
+
+    function drawRadar() {
+      const c = document.getElementById('radarCanvas'), ctx = c.getContext('2d');
+      const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = '#0f2930'; ctx.lineWidth = 1;
+      [34, 68, 100].forEach(r => { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); });
+      ctx.beginPath(); ctx.moveTo(cx, 6); ctx.lineTo(cx, h - 6); ctx.moveTo(16, cy); ctx.lineTo(w - 16, cy); ctx.stroke();
+
+      const sx = cx + Math.cos(renderState.sweepAngle) * 100, sy = cy + Math.sin(renderState.sweepAngle) * 100;
+      const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 100);
+      grad.addColorStop(0, 'rgba(16,185,129,0.28)'); grad.addColorStop(1, 'rgba(16,185,129,0.02)');
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 100, renderState.sweepAngle - 0.45, renderState.sweepAngle); ctx.closePath();
+      ctx.fillStyle = grad; ctx.fill();
+      ctx.strokeStyle = 'rgba(52,211,153,0.7)'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(sx, sy); ctx.stroke();
+
+      const baseLat = 1.4491, baseLon = 103.8185;
+      const acColors = { "VIPER-01": "#34d399", "REAPER-02": "#22d3ee", "GHOST-03": "#fbbf24" };
+
+      Object.keys(acColors).forEach(id => {
+        const acFrames = targetState.frames.filter(f => f.aircraft_id === id);
+        if (acFrames.length === 0) return;
+        const latest = acFrames[acFrames.length - 1];
+        const bx = Math.max(16, Math.min(w - 16, cx + (latest.lon - baseLon) * 1200));
+        const by = Math.max(16, Math.min(h - 16, cy - (latest.lat - baseLat) * 1200));
+
+        const trail = renderState.trails[id];
+        trail.push({ x: bx, y: by });
+        if (trail.length > 75) trail.shift();
+        if (trail.length > 1) {
+          ctx.beginPath(); ctx.strokeStyle = acColors[id]; ctx.lineWidth = id === selectedAc ? 2 : 1;
+          trail.forEach((pt, i) => i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = acColors[id];
+        ctx.beginPath(); ctx.arc(bx, by, id === selectedAc ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
+        if (id === selectedAc) {
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1;
+          ctx.strokeRect(bx - 8, by - 8, 16, 16);
+        }
+        ctx.font = '9px monospace';
+        ctx.fillText(id, bx + 9, by + 3);
+      });
+    }
+    function drawTrace(canvasId, history, liveVal, color, fillRgba, minSpan) {
+      const c = document.getElementById(canvasId), ctx = c.getContext('2d');
+      const w = c.width, h = c.height, pad = 20;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = '#0c1f26'; ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 45) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 0; y < h; y += 36) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+      const values = history.length > 0 ? [...history.slice(0, -1), liveVal] : [liveVal];
+      if (values.length < 2) return;
+
+      const rawMin = Math.min(...values), rawMax = Math.max(...values);
+      const mid = (rawMax + rawMin) / 2;
+      const half = Math.max((rawMax - rawMin) / 2 * 1.2, minSpan / 2);
+      const min = mid - half, max = mid + half, range = max - min;
+
+      const pts = values.map((v, i) => ({
+        x: pad + (i / (values.length - 1)) * (w - pad * 2),
+        y: h - pad - ((v - min) / range) * (h - pad * 2)
+      }));
+
+      ctx.beginPath(); ctx.moveTo(pts[0].x, h - pad);
+      pts.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.lineTo(pts[pts.length - 1].x, h - pad);
+      ctx.closePath(); ctx.fillStyle = fillRgba; ctx.fill();
+
+      ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 2;
+      pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.stroke();
+
+      const tip = pts[pts.length - 1];
+      ctx.beginPath(); ctx.arc(tip.x, tip.y, 4, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+
+      ctx.fillStyle = '#64748b'; ctx.font = '10px monospace';
+      ctx.fillText(`MAX ${max.toFixed(2)}`, 10, 13);
+      ctx.fillText(`MIN ${min.toFixed(2)}`, 10, h - 6);
+    }
+
+    async function injectAttack(type) {
+      const box = document.getElementById('audit-console');
+      let payload = { aircraft_id: selectedAc, mach: 1.52, altitude_ft: 42500.0, egt_celsius: 760.0, lat: renderState.lat, lon: renderState.lon };
+      if (type === 'spoof') { payload.lat = 5.4164; payload.lon = 100.3327; }
+      if (type === 'egt') { payload.egt_celsius = 1140.0; }
+
+      const core = `${payload.aircraft_id}:${payload.mach.toFixed(3)}:${payload.altitude_ft.toFixed(1)}:${payload.egt_celsius.toFixed(1)}:${payload.lat.toFixed(4)}:${payload.lon.toFixed(4)}`;
+      payload.crc32 = (type === 'crc') ? 999999999 : crc32(core);
+
+      const res = await fetch('/ingest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const data = await res.json();
+      box.style.color = res.ok ? '#fbbf24' : '#fb7185';
+      box.textContent = `[BUS INJECTION (${selectedAc}) -> ${res.status}]\n${JSON.stringify(data, null, 2)}`;
+    }
+
+    async function runIntrusionAudit() {
+      const box = document.getElementById('audit-console');
+      const res = await fetch('/audit/intrusion-test', { method: 'POST' });
+      const data = await res.json();
+      box.style.color = '#34d399';
+      box.textContent = `[LIVE CONTAINER HARDENING AUDIT]\nUID: ${data.uid} (${data.hardening_status})\n• /bin/bash : ${data.shell_check.bash_spawn}\n• /bin/sh   : ${data.shell_check.sh_spawn}\n• Disk Write: ${data.shell_check.disk_write}`;
+    }
+
+    async function pollTelemetry() {
+      try {
+        const res = await fetch('/api/blackbox');
+        const data = await res.json();
+        targetState.frames = data.frames;
+
+        document.getElementById('kpi-frames').textContent = data.total_frames.toLocaleString();
+        document.getElementById('kpi-alerts').textContent = data.alerts.length;
+
+        const now = performance.now();
+        if (now - lastRateCheck >= 1000 && lastCount > 0) {
+          const hz = ((data.total_frames - lastCount) / ((now - lastRateCheck) / 1000)).toFixed(1);
+          document.getElementById('kpi-rate').textContent = `${hz} Hz`;
+          lastCount = data.total_frames;
+          lastRateCheck = now;
+        } else if (lastCount === 0) {
+          lastCount = data.total_frames;
+        }
+
+        const selFrames = data.frames.filter(f => f.aircraft_id === selectedAc);
+        if (selFrames.length > 0) {
+          const last = selFrames[selFrames.length - 1];
+          targetState.lat = last.lat;
+          targetState.lon = last.lon;
+          targetState.mach = last.mach;
+          targetState.alt = last.altitude_ft;
+          targetState.egt = last.egt_celsius;
+          document.getElementById('bus-ticker').textContent =
+            `[MIL-STD-1553 -> KAFKA] SEQ #${last.id} | TARGET=${last.aircraft_id} | LAT=${last.lat.toFixed(5)} LON=${last.lon.toFixed(5)} | MACH=${last.mach.toFixed(3)} | ALT=${last.altitude_ft.toFixed(1)}ft | EGT=${last.egt_celsius.toFixed(1)}C | CRC32=VERIFIED`;
+        }
+
+        const feed = document.getElementById('alert-feed');
+        if (data.alerts.length > 0) {
+          feed.innerHTML = data.alerts.map(a => `
+            <div class="alert ${a.severity}">
+              <div class="alert-top">
+                <span class="${a.severity === 'WARNING' ? 'amber' : 'rose'}">[${a.severity}] ${a.threat_type}</span>
+                <span>${a.aircraft_id}</span>
+              </div>
+              <div class="alert-desc">${a.details}</div>
+            </div>
+          `).join('');
+        }
+      } catch (e) {}
+    }
+
+    setInterval(pollTelemetry, 250);
+    pollTelemetry();
+    requestAnimationFrame(renderLoop);
+  </script>
+</body>
+</html>
